@@ -700,6 +700,8 @@ fn guide_is_printed_and_mirrored_to_shared_guidance() {
     assert!(guide.starts_with("# Journey: guide for agents"));
     assert!(guide.contains("## When to use it"));
     assert!(guide.contains("journey close <id> --outcome"));
+    assert!(guide.contains("## Atlas"));
+    assert!(guide.contains("journey atlas use <region>/<entry>"));
 
     let help = journey(&home, &["--help"]);
     assert!(help.contains("journey guide"));

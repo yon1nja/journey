@@ -171,6 +171,7 @@ Global state under `JOURNEY_HOME`:
 | `JOURNEY-AGENTS.md` | Agent guide, rewritten to match the installed binary |
 | `index.yaml` | Journey registry used by `list` and discovery |
 | `worktree-index.yaml` | Worktree-to-Journey ownership mapping |
+| `atlas/<region>/<entry>.md` | Knowledge shared across Journeys (see [`journey atlas`](#journey-atlas)) |
 
 ## Using Journey
 
@@ -248,11 +249,11 @@ Lists Journeys with the given status (default: active) as tab-separated rows: `<
 journey status [<id>]
 ```
 
-Prints a summary: title, description, ID, status, outcome, path, README, docs, linked repos with branch and worktree, and event count.
+Prints a summary: title, description, ID, status, outcome, path, README, docs, imported atlas entries (missing ones marked), linked repos with branch and worktree, and event count.
 
 ### JSON output
 
-`journey new`, `journey list`, `journey status`, and `journey doc list` accept `--json` for output agents and scripts can parse. JSON output includes each Journey's folder path.
+`journey new`, `journey list`, `journey status`, `journey doc list`, and `journey atlas list` accept `--json` for output agents and scripts can parse. JSON output includes each Journey's folder path.
 
 ### `journey link` / `journey unlink`
 
@@ -323,6 +324,18 @@ journey doc path <name> [--journey <id>]
 ```
 
 Create, list, or print paths for Journey-local Markdown docs under `docs/`.
+
+### `journey atlas`
+
+```sh
+journey atlas
+journey atlas list [<region>] [--json]
+journey atlas path [<region>/<entry>]
+journey atlas new <region>/<entry>
+journey atlas use <region>/<entry> [--journey <id>]
+```
+
+The atlas holds knowledge that spans Journeys, such as infrastructure, tool gotchas, and playbooks, as Markdown entries under `atlas/<region>/<entry>.md` in `JOURNEY_HOME`. `journey atlas` lists regions with entry counts. `list` prints `<region>/<entry>`, a summary (frontmatter `description:`, else the first `# heading`, else the name), and the path. `new` creates an entry. `use` imports an entry into a Journey by appending `@../../atlas/<region>/<entry>.md` to its `AGENTS.md`, which Claude Code loads as an import; it does nothing if the entry is already imported.
 
 ### `journey readme`
 
