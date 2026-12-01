@@ -1,3 +1,4 @@
+mod atlas;
 mod links;
 mod migrate;
 mod report;
@@ -12,7 +13,8 @@ use anyhow::{anyhow, bail, Context, Result};
 
 use crate::agent_skills;
 use crate::cli::{
-    join_words, Cli, Commands, DocCommands, ReadmeCommands, SkillsCommands, WorktreeCommands,
+    join_words, AtlasCommands, Cli, Commands, DocCommands, ReadmeCommands, SkillsCommands,
+    WorktreeCommands,
 };
 use crate::events;
 use crate::git;
@@ -78,6 +80,7 @@ pub fn run(cli: Cli) -> Result<String> {
         ),
         Some(Commands::Status { id, json }) => report::status(&home, &cwd, id.as_deref(), json),
         Some(Commands::Doc { command }) => doc_command(&home, &cwd, command),
+        Some(Commands::Atlas { command }) => atlas_command(&home, &cwd, command),
         Some(Commands::Readme { command }) => readme_command(&home, &cwd, command),
         Some(Commands::Doctor { repair }) => doctor(&home, repair),
         Some(Commands::Migrate { dry_run }) => migrate::migrate(&home, dry_run),
@@ -300,6 +303,18 @@ fn doc_command(home: &Path, cwd: &Path, command: DocCommands) -> Result<String> 
         DocCommands::Path { name, journey } => {
             let ctx = storage::resolve_context(home, journey.as_deref(), cwd)?;
             Ok(storage::doc_path(&ctx.path, &name)?.display().to_string())
+        }
+    }
+}
+
+fn atlas_command(home: &Path, cwd: &Path, command: Option<AtlasCommands>) -> Result<String> {
+    match command {
+        None => atlas::overview(home),
+        Some(AtlasCommands::List { region, json }) => atlas::list(home, region.as_deref(), json),
+        Some(AtlasCommands::Path { entry }) => atlas::path(home, entry.as_deref()),
+        Some(AtlasCommands::New { entry }) => atlas::new_entry(home, &entry),
+        Some(AtlasCommands::Use { entry, journey }) => {
+            atlas::use_entry(home, cwd, journey.as_deref(), &entry)
         }
     }
 }

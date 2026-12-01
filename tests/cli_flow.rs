@@ -1035,3 +1035,168 @@ fn migrate_upgrades_only_unedited_legacy_files() {
     assert!(kept.contains("note: ") && kept.contains("has your edits and is kept"));
     assert!(home.join("config.toml").exists());
 }
+
+#[test]
+fn empty_atlas_explains_how_to_add_an_entry() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+
+    let overview = journey(&home, &["atlas"]);
+    assert!(overview.contains("journey atlas new <region>/<entry>"));
+    let list = journey(&home, &["atlas", "list"]);
+    assert!(list.contains("journey atlas new <region>/<entry>"));
+    let json: serde_json::Value =
+        serde_json::from_str(&journey(&home, &["atlas", "list", "--json"])).unwrap();
+    assert_eq!(json, serde_json::json!([]));
+    assert_eq!(
+        journey(&home, &["atlas", "path"]).trim(),
+        home.join("atlas").display().to_string()
+    );
+}
+
+#[test]
+fn atlas_new_list_and_path() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    let atlas = home.join("atlas");
+
+    let created = journey(&home, &["atlas", "new", "infra/k8s-clusters"]);
+    let k8s = atlas.join("infra/k8s-clusters.md");
+    assert_eq!(created.trim(), k8s.display().to_string());
+    assert_eq!(fs::read_to_string(&k8s).unwrap(), "# k8s clusters\n\n");
+    let err = journey_fails(&home, &["atlas", "new", "infra/k8s-clusters"]);
+    assert!(err.contains("already exists"));
+
+    // A trailing .md is accepted.
+    journey(&home, &["atlas", "new", "infra/deploys.md"]);
+    fs::write(
+        atlas.join("infra/deploys.md"),
+        "---\ndescription: How deploys roll out\n---\n# Deploys\n",
+    )
+    .unwrap();
+    fs::create_dir_all(atlas.join("tools")).unwrap();
+    fs::write(atlas.join("tools/rtk.md"), "no heading here\n").unwrap();
+
+    // Dotfiles, dot-folders and non-Markdown files are not entries.
+    fs::write(atlas.join(".harvest.yaml"), "scanned: []\n").unwrap();
+    fs::write(atlas.join("infra/.draft.md"), "# draft\n").unwrap();
+    fs::write(atlas.join("infra/notes.txt"), "text\n").unwrap();
+    fs::create_dir_all(atlas.join(".cache")).unwrap();
+    fs::write(atlas.join(".cache/x.md"), "# hidden\n").unwrap();
+
+    let overview = journey(&home, &["atlas"]);
+    assert_eq!(overview.trim(), "infra\t2 entries\ntools\t1 entry");
+
+    let list = journey(&home, &["atlas", "list"]);
+    let rows = list.lines().collect::<Vec<_>>();
+    assert_eq!(
+        rows,
+        vec![
+            format!(
+                "infra/deploys\tHow deploys roll out\t{}",
+                atlas.join("infra/deploys.md").display()
+            ),
+            format!("infra/k8s-clusters\tk8s clusters\t{}", k8s.display()),
+            format!("tools/rtk\trtk\t{}", atlas.join("tools/rtk.md").display()),
+        ]
+    );
+
+    let json: serde_json::Value =
+        serde_json::from_str(&journey(&home, &["atlas", "list", "tools", "--json"])).unwrap();
+    assert_eq!(
+        json,
+        serde_json::json!([{
+            "region": "tools",
+            "name": "rtk",
+            "id": "tools/rtk",
+            "summary": "rtk",
+            "path": atlas.join("tools/rtk.md"),
+        }])
+    );
+    let infra = journey(&home, &["atlas", "list", "infra"]);
+    assert_eq!(infra.lines().count(), 2);
+    let err = journey_fails(&home, &["atlas", "list", "nope"]);
+    assert!(err.contains("unknown atlas region `nope`"));
+
+    assert_eq!(
+        journey(&home, &["atlas", "path", "infra/k8s-clusters"]).trim(),
+        k8s.display().to_string()
+    );
+    let err = journey_fails(&home, &["atlas", "path", "infra/missing"]);
+    assert!(err.contains("unknown atlas entry `infra/missing`"));
+}
+
+#[test]
+fn atlas_rejects_bad_entry_names() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+
+    for bad in [
+        "infra",
+        "infra/a/b",
+        "../infra",
+        "infra/..",
+        "infra/../x",
+        "/infra",
+        "infra/",
+        ".hidden/x",
+    ] {
+        journey_fails(&home, &["atlas", "new", bad]);
+    }
+    journey_fails(&home, &["atlas", "list", ".."]);
+    assert!(journey(&home, &["atlas"]).contains("the atlas is empty"));
+    assert!(!temp.path().join("x.md").exists());
+}
+
+#[test]
+fn atlas_use_imports_into_agents_md_and_status_shows_it() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    journey(&home, &["new", "Atlas", "User"]);
+    let journey_path = home.join("journeys/atlas-user");
+    let agents = journey_path.join("AGENTS.md");
+    let before = fs::read_to_string(&agents).unwrap();
+
+    journey(&home, &["atlas", "new", "infra/k8s"]);
+    journey(&home, &["atlas", "new", "tools/rtk"]);
+
+    let out = journey_in(&home, Some(&journey_path), &["atlas", "use", "infra/k8s"]);
+    assert!(out.contains("@../../atlas/infra/k8s.md"));
+    let after = fs::read_to_string(&agents).unwrap();
+    assert_eq!(after, format!("{before}\n@../../atlas/infra/k8s.md\n"));
+    // The import resolves relative to the journey folder.
+    assert!(journey_path.join("../../atlas/infra/k8s.md").is_file());
+
+    let again = journey_in(
+        &home,
+        Some(&journey_path),
+        &["atlas", "use", "infra/k8s.md"],
+    );
+    assert!(again.contains("already imported"));
+    assert_eq!(fs::read_to_string(&agents).unwrap(), after);
+
+    journey(
+        &home,
+        &["atlas", "use", "tools/rtk", "--journey", "atlas-user"],
+    );
+    assert_eq!(
+        fs::read_to_string(&agents).unwrap(),
+        format!("{after}@../../atlas/tools/rtk.md\n")
+    );
+
+    let err = journey_fails(
+        &home,
+        &["atlas", "use", "infra/nope", "--journey", "atlas-user"],
+    );
+    assert!(err.contains("unknown atlas entry `infra/nope`"));
+
+    // A hand-written import of an entry that no longer exists shows as missing.
+    fs::remove_file(home.join("atlas/tools/rtk.md")).unwrap();
+    let status = journey(&home, &["status", "atlas-user"]);
+    assert!(status.contains("atlas: 2\n  infra/k8s\n  tools/rtk (missing)\n"));
+
+    let json: serde_json::Value =
+        serde_json::from_str(&journey(&home, &["status", "atlas-user", "--json"])).unwrap();
+    assert_eq!(json["atlas"], serde_json::json!(["infra/k8s", "tools/rtk"]));
+    assert_eq!(json["atlas_missing"], serde_json::json!(["tools/rtk"]));
+}
