@@ -68,6 +68,15 @@ pub enum Commands {
         #[command(subcommand)]
         command: DocCommands,
     },
+    /// Find, create, and import knowledge shared across Journeys.
+    ///
+    /// The atlas holds Markdown entries under <JOURNEY_HOME>/atlas/<region>/<entry>.md:
+    /// infrastructure, general instructions, playbooks. Without a subcommand,
+    /// lists regions with their entry counts.
+    Atlas {
+        #[command(subcommand)]
+        command: Option<AtlasCommands>,
+    },
     /// Manage a Journey README.md.
     Readme {
         #[command(subcommand)]
@@ -238,6 +247,40 @@ pub enum DocCommands {
     /// Print the absolute path to a Journey doc.
     Path {
         name: String,
+        #[arg(long)]
+        journey: Option<String>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AtlasCommands {
+    /// List entries as tab-separated rows: <region>/<entry>, summary, path.
+    ///
+    /// The summary is the frontmatter `description:`, else the first `# heading`,
+    /// else the entry name.
+    List {
+        /// Only list entries in this region.
+        region: Option<String>,
+        /// Print JSON instead of rows.
+        #[arg(long)]
+        json: bool,
+    },
+    /// Print the atlas root, or the absolute path to an entry.
+    Path {
+        /// Entry as <region>/<entry>.
+        entry: Option<String>,
+    },
+    /// Create atlas/<region>/<entry>.md and print its path.
+    New {
+        /// Entry as <region>/<entry>.
+        entry: String,
+    },
+    /// Import an entry into a Journey by appending an `@` line to its AGENTS.md.
+    ///
+    /// Does nothing if the entry is already imported.
+    Use {
+        /// Entry as <region>/<entry>.
+        entry: String,
         #[arg(long)]
         journey: Option<String>,
     },

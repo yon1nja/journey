@@ -56,6 +56,15 @@ What goes inside a journey belongs to the user, and Journey prescribes no struct
 - Record as you go, not only at the end. A session can end at any moment.
 - Don't delete or overwrite content you didn't write unless the user asks.
 
+## Atlas
+
+The atlas holds knowledge that spans journeys: infrastructure, tool gotchas, general instructions, working preferences, playbooks. It lives at `~/.journey/atlas/<region>/<entry>.md`, one Markdown file per entry, grouped into region folders.
+
+- **When starting a journey, and whenever the work needs knowledge the journey doesn't have,** look in the atlas: `journey atlas` lists the regions, `journey atlas list [<region>]` the entries with a summary each. Then import each relevant entry with `journey atlas use <region>/<entry>`. Import only what's relevant to this journey.
+- **Importing** appends an `@../../atlas/<region>/<entry>.md` line to the journey's `AGENTS.md`. `@` lines are a Claude Code import, so the entry loads with the journey. Agents that don't resolve `@` imports (such as Codex) should read the files those lines name. `journey status` lists the entries a journey imports.
+- **Universal findings go to the atlas, not the journey.** When you learn something that will hold for other journeys too, create an entry (`journey atlas new <region>/<entry>`, which prints its path) and write it there. Reuse an existing region when one fits. An entry's summary is its frontmatter `description:`, else its first `# heading`.
+- **When delegating** to another agent that won't load the journey's `AGENTS.md`, put the relevant atlas knowledge in its instructions.
+
 ## Resuming
 
 ```sh
@@ -102,12 +111,17 @@ The outcome is required. This marks it `done` and releases its worktrees (they s
 | `journey readme new` / `journey readme path` | Create or locate `README.md` |
 | `journey doc new <name>` / `list` / `path <name>` | Create, list, or locate docs under `docs/` |
 | `journey capture <text> [--doc <name>]` | Append a timestamped note to a doc (default `docs/capture.md`) |
+| `journey atlas` | List atlas regions with their entry counts |
+| `journey atlas list [<region>]` | List atlas entries: id, summary, path |
+| `journey atlas path [<region>/<entry>]` | Print the atlas root, or an entry's path |
+| `journey atlas new <region>/<entry>` | Create an atlas entry |
+| `journey atlas use <region>/<entry>` | Import an atlas entry into this journey's `AGENTS.md` |
 | `journey close [<id>] --outcome <text>` | Finish a journey with an outcome |
 | `journey pause` / `resume` / `archive` / `abandon` `[<id>]` | Other lifecycle changes |
 | `journey guide` | Print this guide |
 | `journey skills install` | Install or update the Journey skills for Claude Code |
 | `journey migrate [--dry-run]` | Upgrade state left by an earlier Journey version |
 
-`new`, `list`, `status` and `doc list` accept `--json`, which includes each journey's folder path. Prefer it when you need to parse output.
+`new`, `list`, `status`, `doc list` and `atlas list` accept `--json`, which includes each journey's folder path. Prefer it when you need to parse output.
 
 Commands that act on one journey take `--journey <id>` (or a positional id for lifecycle commands). Without it, they resolve the journey from the current directory: the journey folder itself, or a linked worktree.

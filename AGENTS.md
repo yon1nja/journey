@@ -17,11 +17,10 @@ In short:
 ## Important Invariants
 
 - Do not reintroduce checkpoints, snapshots, git stash workflows, dirty-state capture, restore/apply commands, or internal version management. Git owns code.
-- Journey does not generate content inside a journey beyond initial scaffolding, and it never overwrites user content. `docs/`, `README.md` and per-journey `AGENTS.md` belong to the user.
 - Anything users or agents write inside a journey, including status notes, task files and handoff docs, is legitimate content. Journey neither manages nor forbids it.
 - Journey does not track tasks and has no structured narrative commands (`ask`, `decide`, `next`, and so on).
 - Worktrees are referenced, not owned. The `worktrees/` directory contains symlinks as a convenience view only.
-- Side-quests are a kind of Journey in the same store. They are never nested inside another journey. The only time Journey writes into a journey's content is appending a closed side-quest's outcome under `## Side-quests` in a related journey's README.
+- Side-quests are a kind of Journey in the same store. They are never nested inside another journey.
 - A canonical worktree path can be attached to only one active or paused Journey at a time.
 - Journeys that are no longer open release worktree ownership. Active and paused Journeys may own worktrees.
 - Lifecycle commands do not modify code state.
@@ -37,6 +36,9 @@ Default state root is `~/.journey`; tests and agents can set `JOURNEY_HOME`.
 |-- JOURNEY-AGENTS.md
 |-- index.yaml
 |-- worktree-index.yaml
+|-- atlas/
+|   `-- <region>/
+|       `-- <entry>.md
 `-- journeys/
     `-- <journey-id>/
         |-- journey.yaml
@@ -55,9 +57,10 @@ Key files:
 - `worktree-index.yaml`: canonical worktree path to owning Journey id and repo name.
 - `journal.jsonl`: operational events only (`link_repo`, `unlink_repo`, `status_change`, `close`, `relate`, `unrelate`, `promote`).
 - `JOURNEY-AGENTS.md`: shared agent guidance, owned by Journey.
-- `AGENTS.md`: per-journey pointer to the shared guidance; user-owned after creation.
+- `atlas/<region>/<entry>.md`: knowledge shared across journeys. Only `*.md` files in one level of region folders are entries; dotfiles and dot-folders are ignored. A journey imports an entry with an `@../../atlas/<region>/<entry>.md` line in its `AGENTS.md` (`journey atlas use`).
+- `AGENTS.md`: per-journey agent instructions; created pointing to the shared guidance.
 - `CLAUDE.md`: reference to `AGENTS.md`.
-- `README.md`: optional user-owned Journey overview.
+- `README.md`: optional Journey overview.
 
 Environment variables:
 
@@ -81,6 +84,7 @@ Keep this behavior when adding commands that operate on an existing Journey.
 - `src/app/mod.rs`: command dispatch and core command behavior.
 - `src/app/worktree.rs`: creating, linking, unlinking and removing worktrees.
 - `src/app/report.rs`: read-only views (`new`, `list`, `status`, `doc list`) as text or JSON.
+- `src/app/atlas.rs`: the atlas (`journey atlas`), and the imports `journey status` reports.
 - `src/app/links.rs`: relations between Journeys, promotion, side-quest outcomes.
 - `src/app/migrate.rs` and `src/legacy/`: `journey migrate`. `src/legacy/` holds byte-exact defaults earlier versions wrote; migration only replaces or removes files that still match one. When a release changes a generated default, add the old one there.
 - `src/guide.md`: the agent guide, embedded in the binary.
