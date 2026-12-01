@@ -161,7 +161,7 @@ Each Journey stores:
 | `AGENTS.md` | Pointer to shared Journey agent guidance |
 | `CLAUDE.md` | Claude-specific pointer to `AGENTS.md` |
 | `README.md` | Optional top-level overview |
-| `docs/` | User-owned Markdown files |
+| `docs/` | Markdown docs for the effort |
 | `worktrees/` | Symlinks to attached git worktrees |
 
 Global state under `JOURNEY_HOME`:
