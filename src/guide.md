@@ -64,6 +64,7 @@ The atlas holds knowledge that spans journeys: infrastructure, tool gotchas, gen
 - **Importing** appends an `@../../atlas/<region>/<entry>.md` line to the journey's `AGENTS.md`. `@` lines are a Claude Code import, so the entry loads with the journey. Agents that don't resolve `@` imports (such as Codex) should read the files those lines name. `journey status` lists the entries a journey imports.
 - **Universal findings go to the atlas, not the journey.** When you learn something that will hold for other journeys too, create an entry (`journey atlas new <region>/<entry>`, which prints its path) and write it there. Reuse an existing region when one fits. An entry's summary is its frontmatter `description:`, else its first `# heading`.
 - **When delegating** to another agent that won't load the journey's `AGENTS.md`, put the relevant atlas knowledge in its instructions.
+- **To collect knowledge from many journeys at once,** use the `journey-atlas-harvest` skill from `~/.journey`, outside any journey. `journey atlas scan` lists the journeys changed since their last harvest.
 
 ## Resuming
 
@@ -116,12 +117,14 @@ The outcome is required. This marks it `done` and releases its worktrees (they s
 | `journey atlas path [<region>/<entry>]` | Print the atlas root, or an entry's path |
 | `journey atlas new <region>/<entry>` | Create an atlas entry |
 | `journey atlas use <region>/<entry>` | Import an atlas entry into this journey's `AGENTS.md` |
+| `journey atlas scan` | List journeys changed since their last atlas scan, or never scanned |
+| `journey atlas scan record <id>... [--note <text>]` | Record that journeys were scanned, so `scan` skips them until they change |
 | `journey close [<id>] --outcome <text>` | Finish a journey with an outcome |
 | `journey pause` / `resume` / `archive` / `abandon` `[<id>]` | Other lifecycle changes |
 | `journey guide` | Print this guide |
 | `journey skills install` | Install or update the Journey skills for Claude Code |
 | `journey migrate [--dry-run]` | Upgrade state left by an earlier Journey version |
 
-`new`, `list`, `status`, `doc list` and `atlas list` accept `--json`, which includes each journey's folder path. Prefer it when you need to parse output.
+`new`, `list`, `status`, `doc list`, `atlas list` and `atlas scan` accept `--json`, which includes each journey's folder path. Prefer it when you need to parse output.
 
 Commands that act on one journey take `--journey <id>` (or a positional id for lifecycle commands). Without it, they resolve the journey from the current directory: the journey folder itself, or a linked worktree.
