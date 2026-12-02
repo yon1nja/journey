@@ -22,6 +22,10 @@ const SKILLS: &[(&str, &str)] = &[
         "journey-resume",
         include_str!("skills/journey-resume/SKILL.md"),
     ),
+    (
+        "journey-atlas-harvest",
+        include_str!("skills/journey-atlas-harvest/SKILL.md"),
+    ),
 ];
 
 /// Claude Code's global skills folder, honoring `CLAUDE_CONFIG_DIR`.

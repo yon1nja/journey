@@ -940,14 +940,17 @@ fn skills_install_update_and_remove() {
     let dir_arg = dir.to_str().unwrap();
 
     let installed = journey(&home, &["skills", "install", "--dir", dir_arg]);
-    assert_eq!(installed.matches("installed: ").count(), 3);
+    assert_eq!(installed.matches("installed: ").count(), 4);
+    let harvest = fs::read_to_string(dir.join("journey-atlas-harvest/SKILL.md")).unwrap();
+    assert!(harvest.starts_with("---\nname: journey-atlas-harvest\n"));
+    assert!(harvest.contains("journey atlas scan record"));
     let start = dir.join("journey-start/SKILL.md");
     assert!(fs::read_to_string(&start)
         .unwrap()
         .starts_with("---\nname: journey-start\n"));
 
     let again = journey(&home, &["skills", "install", "--dir", dir_arg]);
-    assert_eq!(again.matches("up to date: ").count(), 3);
+    assert_eq!(again.matches("up to date: ").count(), 4);
 
     fs::write(&start, "---\nname: journey-start\nold\n").unwrap();
     let updated = journey(&home, &["skills", "install", "--dir", dir_arg]);
@@ -963,6 +966,7 @@ fn skills_install_update_and_remove() {
     assert!(removed.contains("skipped (not a Journey skill)"));
     assert!(!dir.join("journey-start").exists());
     assert!(!dir.join("journey-side-quest").exists());
+    assert!(!dir.join("journey-atlas-harvest").exists());
     assert!(dir.join("journey-resume").exists());
     assert!(dir.join("other-skill").exists());
 }

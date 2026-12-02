@@ -112,7 +112,7 @@ Journey is meant to be driven by your coding agent. Install the Journey skills o
 journey skills install
 ```
 
-This adds three skills to Claude Code (`~/.claude/skills/`): `journey-start`, `journey-side-quest`, and `journey-resume`. They let an agent recognize when to start, side-quest, or resume a journey without you explaining Journey first. Run it again after upgrading Journey to update them.
+This adds four skills to Claude Code (`~/.claude/skills/`): `journey-start`, `journey-side-quest`, `journey-resume`, and `journey-atlas-harvest`. They let an agent recognize when to start, side-quest, or resume a journey, or harvest the atlas, without you explaining Journey first. Run it again after upgrading Journey to update them.
 
 The skills defer to the guide built into the CLI:
 

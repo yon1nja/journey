@@ -146,7 +146,7 @@ pub struct CloseArgs {
 #[derive(Debug, Subcommand)]
 pub enum SkillsCommands {
     /// Install or update the Journey skills (journey-start, journey-side-quest,
-    /// journey-resume) globally for Claude Code.
+    /// journey-resume, journey-atlas-harvest) globally for Claude Code.
     Install {
         /// Skills folder (defaults to $CLAUDE_CONFIG_DIR/skills or ~/.claude/skills).
         #[arg(long)]
