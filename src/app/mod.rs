@@ -13,8 +13,8 @@ use anyhow::{anyhow, bail, Context, Result};
 
 use crate::agent_skills;
 use crate::cli::{
-    join_words, AtlasCommands, Cli, Commands, DocCommands, ReadmeCommands, SkillsCommands,
-    WorktreeCommands,
+    join_words, AtlasCommands, AtlasScanCommands, Cli, Commands, DocCommands, ReadmeCommands,
+    SkillsCommands, WorktreeCommands,
 };
 use crate::events;
 use crate::git;
@@ -316,6 +316,14 @@ fn atlas_command(home: &Path, cwd: &Path, command: Option<AtlasCommands>) -> Res
         Some(AtlasCommands::Use { entry, journey }) => {
             atlas::use_entry(home, cwd, journey.as_deref(), &entry)
         }
+        Some(AtlasCommands::Scan {
+            command: None,
+            json,
+        }) => atlas::scan(home, json),
+        Some(AtlasCommands::Scan {
+            command: Some(AtlasScanCommands::Record { journeys, note }),
+            ..
+        }) => atlas::record_scan(home, &journeys, clean_optional(note)),
     }
 }
 

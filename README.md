@@ -112,7 +112,7 @@ Journey is meant to be driven by your coding agent. Install the Journey skills o
 journey skills install
 ```
 
-This adds three skills to Claude Code (`~/.claude/skills/`): `journey-start`, `journey-side-quest`, and `journey-resume`. They let an agent recognize when to start, side-quest, or resume a journey without you explaining Journey first. Run it again after upgrading Journey to update them.
+This adds four skills to Claude Code (`~/.claude/skills/`): `journey-start`, `journey-side-quest`, `journey-resume`, and `journey-atlas-harvest`. They let an agent recognize when to start, side-quest, or resume a journey, or harvest the atlas, without you explaining Journey first. Run it again after upgrading Journey to update them.
 
 The skills defer to the guide built into the CLI:
 
@@ -172,6 +172,7 @@ Global state under `JOURNEY_HOME`:
 | `index.yaml` | Journey registry used by `list` and discovery |
 | `worktree-index.yaml` | Worktree-to-Journey ownership mapping |
 | `atlas/<region>/<entry>.md` | Knowledge shared across Journeys (see [`journey atlas`](#journey-atlas)) |
+| `atlas-scan.jsonl` | Log of atlas scans, from `journey atlas scan record` |
 
 ## Using Journey
 
@@ -253,7 +254,7 @@ Prints a summary: title, description, ID, status, outcome, path, README, docs, i
 
 ### JSON output
 
-`journey new`, `journey list`, `journey status`, `journey doc list`, and `journey atlas list` accept `--json` for output agents and scripts can parse. JSON output includes each Journey's folder path.
+`journey new`, `journey list`, `journey status`, `journey doc list`, `journey atlas list`, and `journey atlas scan` accept `--json` for output agents and scripts can parse. JSON output includes each Journey's folder path.
 
 ### `journey link` / `journey unlink`
 
@@ -333,9 +334,13 @@ journey atlas list [<region>] [--json]
 journey atlas path [<region>/<entry>]
 journey atlas new <region>/<entry>
 journey atlas use <region>/<entry> [--journey <id>]
+journey atlas scan [--json]
+journey atlas scan record <id>... [--note <text>]
 ```
 
 The atlas holds knowledge that spans Journeys, such as infrastructure, tool gotchas, and playbooks, as Markdown entries under `atlas/<region>/<entry>.md` in `JOURNEY_HOME`. `journey atlas` lists regions with entry counts. `list` prints `<region>/<entry>`, a summary (frontmatter `description:`, else the first `# heading`, else the name), and the path. `new` creates an entry. `use` imports an entry into a Journey by appending `@../../atlas/<region>/<entry>.md` to its `AGENTS.md`, which Claude Code loads as an import; it does nothing if the entry is already imported.
+
+`scan` and `scan record` support harvesting knowledge from many Journeys at once, which the `journey-atlas-harvest` skill does from `~/.journey`. `scan` lists Journeys of every status that changed since their last recorded scan, or were never scanned: id, path, last scanned (or `never`), and last changed, newest first. A Journey's last change is the newest modification time of any file in its folder, not counting `worktrees/`. `scan record` appends one line per Journey, `{"journey", "scanned_at", "note"}`, to `atlas-scan.jsonl` in `JOURNEY_HOME`; it doesn't touch the Journeys.
 
 ### `journey readme`
 
