@@ -284,6 +284,35 @@ pub enum AtlasCommands {
         #[arg(long)]
         journey: Option<String>,
     },
+    /// List Journeys changed since their last atlas scan, or never scanned.
+    ///
+    /// Covers Journeys of every status. A Journey's last change is the newest
+    /// modification time of any file in its folder, not counting `worktrees/`.
+    /// Rows are tab-separated: id, path, last scanned (or `never`), last
+    /// changed, newest change first. Scans are logged in `atlas-scan.jsonl`.
+    #[command(args_conflicts_with_subcommands = true)]
+    Scan {
+        #[command(subcommand)]
+        command: Option<AtlasScanCommands>,
+        /// Print JSON instead of rows.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AtlasScanCommands {
+    /// Record that Journeys were scanned now, so `scan` skips them until they change.
+    ///
+    /// Appends one line per Journey to `atlas-scan.jsonl`. Does not touch the Journeys.
+    Record {
+        /// Journey ids.
+        #[arg(required = true)]
+        journeys: Vec<String>,
+        /// A note kept with each line, such as what the scan found.
+        #[arg(long)]
+        note: Option<String>,
+    },
 }
 
 #[derive(Debug, Subcommand)]

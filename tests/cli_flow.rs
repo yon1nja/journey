@@ -1202,3 +1202,145 @@ fn atlas_use_imports_into_agents_md_and_status_shows_it() {
     assert_eq!(json["atlas"], serde_json::json!(["infra/k8s", "tools/rtk"]));
     assert_eq!(json["atlas_missing"], serde_json::json!(["tools/rtk"]));
 }
+
+fn pending_scan(home: &Path) -> Vec<serde_json::Value> {
+    let json: serde_json::Value =
+        serde_json::from_str(&journey(home, &["atlas", "scan", "--json"])).unwrap();
+    json.as_array().unwrap().clone()
+}
+
+fn pending_ids(home: &Path) -> Vec<String> {
+    pending_scan(home)
+        .iter()
+        .map(|row| row["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// Set a file's modification time to `offset_secs` from now.
+fn set_mtime(path: &Path, offset_secs: i64) {
+    let now = std::time::SystemTime::now();
+    let delta = std::time::Duration::from_secs(offset_secs.unsigned_abs());
+    let time = if offset_secs >= 0 {
+        now + delta
+    } else {
+        now - delta
+    };
+    fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+}
+
+#[test]
+fn atlas_scan_lists_journeys_changed_since_their_last_scan() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    journey(&home, &["new", "First"]);
+    journey(&home, &["new", "Second"]);
+    let first = home.join("journeys/first");
+
+    // Never scanned: both pending, newest change first.
+    set_mtime(&first.join("journey.yaml"), 60);
+    let rows = pending_scan(&home);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["id"], "first");
+    assert_eq!(rows[0]["path"], first.display().to_string());
+    assert_eq!(rows[0]["last_scanned"], serde_json::Value::Null);
+    assert!(rows[0]["last_changed"].as_str().unwrap().contains('T'));
+    let text = journey(&home, &["atlas", "scan"]);
+    assert!(text.starts_with(&format!("first\t{}\tnever\t", first.display())));
+
+    // Recording makes a journey not pending, and leaves the journey alone.
+    set_mtime(&first.join("journey.yaml"), -60);
+    let index_before = fs::read_to_string(home.join("index.yaml")).unwrap();
+    let journal_before = fs::read_to_string(first.join("journal.jsonl")).unwrap_or_default();
+    let out = journey(
+        &home,
+        &[
+            "atlas",
+            "scan",
+            "record",
+            "first",
+            "--note",
+            "2 proposed, 1 applied",
+        ],
+    );
+    assert!(out.contains("recorded atlas scan of `first`"));
+    assert_eq!(pending_ids(&home), vec!["second"]);
+    assert_eq!(
+        fs::read_to_string(home.join("index.yaml")).unwrap(),
+        index_before
+    );
+    assert_eq!(
+        fs::read_to_string(first.join("journal.jsonl")).unwrap_or_default(),
+        journal_before
+    );
+    assert!(!home.join("atlas").exists());
+
+    // Changes under worktrees/ don't count.
+    let worktrees = first.join("worktrees");
+    fs::create_dir_all(worktrees.join("repo")).unwrap();
+    fs::write(worktrees.join("repo/file.rs"), "code\n").unwrap();
+    set_mtime(&worktrees.join("repo/file.rs"), 60);
+    assert_eq!(pending_ids(&home), vec!["second"]);
+
+    // A file changed after the scan, in docs/, makes it pending again.
+    fs::create_dir_all(first.join("docs/notes")).unwrap();
+    let doc = first.join("docs/notes/plan.md");
+    fs::write(&doc, "plan\n").unwrap();
+    set_mtime(&doc, 60);
+    let rows = pending_scan(&home);
+    assert_eq!(rows[0]["id"], "first");
+    assert!(rows[0]["last_scanned"].is_string());
+    assert_eq!(rows.len(), 2);
+
+    // Recording several at once, then nothing is pending.
+    set_mtime(&doc, -30);
+    journey(&home, &["atlas", "scan", "record", "first", "second"]);
+    assert!(pending_ids(&home).is_empty());
+    assert!(journey(&home, &["atlas", "scan"]).contains("no journeys changed"));
+
+    // The log holds one JSON line per recorded journey, keeping the note.
+    let log = fs::read_to_string(home.join("atlas-scan.jsonl")).unwrap();
+    let lines = log
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0]["journey"], "first");
+    assert_eq!(lines[0]["note"], "2 proposed, 1 applied");
+    assert!(lines[0]["scanned_at"].is_string());
+    assert_eq!(lines[1]["journey"], "first");
+    assert_eq!(lines[2]["journey"], "second");
+    assert!(lines[1].get("note").is_none());
+}
+
+#[test]
+fn atlas_scan_includes_closed_journeys() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    journey(&home, &["new", "Finished"]);
+    journey(&home, &["new", "Shelved"]);
+    journey(&home, &["new", "Ongoing"]);
+    journey(&home, &["close", "finished", "--outcome", "shipped"]);
+    journey(&home, &["archive", "shelved"]);
+
+    let mut ids = pending_ids(&home);
+    ids.sort();
+    assert_eq!(ids, vec!["finished", "ongoing", "shelved"]);
+}
+
+#[test]
+fn atlas_scan_record_rejects_unknown_journeys() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    journey(&home, &["new", "Known"]);
+
+    let err = journey_fails(&home, &["atlas", "scan", "record", "known", "nope"]);
+    assert!(err.contains("unknown journey `nope`"));
+    // Nothing is recorded when any id is unknown.
+    assert!(!home.join("atlas-scan.jsonl").exists());
+    journey_fails(&home, &["atlas", "scan", "record"]);
+}
