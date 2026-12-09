@@ -1,3 +1,4 @@
+mod atlas;
 mod links;
 mod migrate;
 mod report;
@@ -12,11 +13,13 @@ use anyhow::{anyhow, bail, Context, Result};
 
 use crate::agent_skills;
 use crate::cli::{
-    join_words, Cli, Commands, DocCommands, ReadmeCommands, SkillsCommands, WorktreeCommands,
+    join_words, AtlasCommands, AtlasScanCommands, Cli, Commands, DocCommands, ReadmeCommands,
+    RexCommands, SkillsCommands, WorktreeCommands,
 };
 use crate::events;
 use crate::git;
 use crate::models::{EventKind, IndexEntry, JourneyKind, JourneyStatus, RepoRef};
+use crate::rex_plugin;
 use crate::storage::{self, JourneyContext};
 use report::ListFilter;
 
@@ -78,6 +81,7 @@ pub fn run(cli: Cli) -> Result<String> {
         ),
         Some(Commands::Status { id, json }) => report::status(&home, &cwd, id.as_deref(), json),
         Some(Commands::Doc { command }) => doc_command(&home, &cwd, command),
+        Some(Commands::Atlas { command }) => atlas_command(&home, &cwd, command),
         Some(Commands::Readme { command }) => readme_command(&home, &cwd, command),
         Some(Commands::Doctor { repair }) => doctor(&home, repair),
         Some(Commands::Migrate { dry_run }) => migrate::migrate(&home, dry_run),
@@ -101,6 +105,10 @@ pub fn run(cli: Cli) -> Result<String> {
         Some(Commands::Skills { command }) => match command {
             SkillsCommands::Install { dir } => agent_skills::install(dir.as_deref()),
             SkillsCommands::Remove { dir } => agent_skills::remove(dir.as_deref()),
+        },
+        Some(Commands::Rex { command }) => match command {
+            RexCommands::Install { dir } => rex_plugin::install(dir.as_deref()),
+            RexCommands::Remove { dir } => rex_plugin::remove(dir.as_deref()),
         },
     }
 }
@@ -301,6 +309,26 @@ fn doc_command(home: &Path, cwd: &Path, command: DocCommands) -> Result<String> 
             let ctx = storage::resolve_context(home, journey.as_deref(), cwd)?;
             Ok(storage::doc_path(&ctx.path, &name)?.display().to_string())
         }
+    }
+}
+
+fn atlas_command(home: &Path, cwd: &Path, command: Option<AtlasCommands>) -> Result<String> {
+    match command {
+        None => atlas::overview(home),
+        Some(AtlasCommands::List { region, json }) => atlas::list(home, region.as_deref(), json),
+        Some(AtlasCommands::Path { entry }) => atlas::path(home, entry.as_deref()),
+        Some(AtlasCommands::New { entry }) => atlas::new_entry(home, &entry),
+        Some(AtlasCommands::Use { entry, journey }) => {
+            atlas::use_entry(home, cwd, journey.as_deref(), &entry)
+        }
+        Some(AtlasCommands::Scan {
+            command: None,
+            json,
+        }) => atlas::scan(home, json),
+        Some(AtlasCommands::Scan {
+            command: Some(AtlasScanCommands::Record { journeys, note }),
+            ..
+        }) => atlas::record_scan(home, &journeys, clean_optional(note)),
     }
 }
 

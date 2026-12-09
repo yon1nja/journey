@@ -22,6 +22,10 @@ pub const WORKTREES_DIR: &str = "worktrees";
 pub const JOURNEY_AGENTS_FILE: &str = "JOURNEY-AGENTS.md";
 pub const AGENTS_FILE: &str = "AGENTS.md";
 pub const CLAUDE_MD_FILE: &str = "CLAUDE.md";
+pub const ATLAS_DIR: &str = "atlas";
+/// Log of atlas scans, beside the atlas rather than in it: the atlas may be
+/// shared, and the log is about personal Journeys.
+pub const ATLAS_SCAN_LOG: &str = "atlas-scan.jsonl";
 
 pub(crate) const CLAUDE_MD_TEMPLATE: &str = "@AGENTS.md\n";
 
@@ -70,6 +74,15 @@ fn sync_shared_guide(home: &Path) -> Result<()> {
 
 pub fn journey_dir(home: &Path, id: &str) -> PathBuf {
     home.join(JOURNEYS_DIR).join(id)
+}
+
+/// Root of the atlas: knowledge shared across Journeys.
+pub fn atlas_dir(home: &Path) -> PathBuf {
+    home.join(ATLAS_DIR)
+}
+
+pub fn atlas_scan_log(home: &Path) -> PathBuf {
+    home.join(ATLAS_SCAN_LOG)
 }
 
 pub fn load_index(home: &Path) -> Result<Index> {
