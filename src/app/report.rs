@@ -40,6 +40,10 @@ struct JourneyDetail {
     #[serde(skip_serializing_if = "Option::is_none")]
     readme: Option<PathBuf>,
     docs: Vec<String>,
+    /// Atlas entries imported by the Journey's AGENTS.md, as `region/name`.
+    atlas: Vec<String>,
+    /// Imported atlas entries whose file no longer exists.
+    atlas_missing: Vec<String>,
     repos: Vec<RepoRef>,
     events: usize,
 }
@@ -182,6 +186,14 @@ pub(crate) fn status(home: &Path, cwd: &Path, id: Option<&str>, json: bool) -> R
     for doc in &detail.docs {
         out.push_str(&format!("  {doc}\n"));
     }
+    out.push_str(&format!("atlas: {}\n", detail.atlas.len()));
+    for id in &detail.atlas {
+        if detail.atlas_missing.contains(id) {
+            out.push_str(&format!("  {id} (missing)\n"));
+        } else {
+            out.push_str(&format!("  {id}\n"));
+        }
+    }
     out.push_str(&format!("repos: {}\n", detail.repos.len()));
     for repo in &detail.repos {
         out.push_str(&format!(
@@ -210,6 +222,12 @@ fn detail(ctx: &JourneyContext) -> Result<JourneyDetail> {
         .collect();
     let readme = ctx.path.join(storage::README_FILE);
     let journey = ctx.journey.clone();
+    let imports = atlas::journey_imports(&ctx.home, &ctx.journey.id)?;
+    let atlas_missing = imports
+        .iter()
+        .filter(|(_, exists)| !exists)
+        .map(|(id, _)| id.clone())
+        .collect();
     Ok(JourneyDetail {
         id: journey.id,
         title: journey.title,
@@ -224,6 +242,8 @@ fn detail(ctx: &JourneyContext) -> Result<JourneyDetail> {
         path: ctx.path.clone(),
         readme: readme.exists().then_some(readme),
         docs: doc_names(&ctx.path)?,
+        atlas: imports.into_iter().map(|(id, _)| id).collect(),
+        atlas_missing,
         repos: journey.repos,
         events: events::read_events(&ctx.path)?.len(),
     })

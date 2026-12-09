@@ -24,6 +24,8 @@ Journey holds context. It does not host the work.
 
 The terminal, the editor and the agent are the workspace. Journey does not try to replace them, wrap them, or keep the user inside it. That rules out the TUI, an embedded terminal, terminal-session persistence, and a multiplexer sidebar.
 
+Integrations that run inside those tools are fine, because Journey still hosts nothing. `journey skills install` puts skills into Claude Code, and `journey rex install` puts an optional plugin into Rex that runs agents in Rex tabs; the terminal stays Rex's.
+
 ### 3. Self-explaining
 
 An agent with no prior instruction must be able to discover Journey and learn from the tool itself:
