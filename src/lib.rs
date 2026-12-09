@@ -4,6 +4,7 @@ mod cli;
 mod events;
 mod git;
 mod models;
+mod rex_plugin;
 mod storage;
 
 pub use app::run;

@@ -14,11 +14,12 @@ use anyhow::{anyhow, bail, Context, Result};
 use crate::agent_skills;
 use crate::cli::{
     join_words, AtlasCommands, AtlasScanCommands, Cli, Commands, DocCommands, ReadmeCommands,
-    SkillsCommands, WorktreeCommands,
+    RexCommands, SkillsCommands, WorktreeCommands,
 };
 use crate::events;
 use crate::git;
 use crate::models::{EventKind, IndexEntry, JourneyKind, JourneyStatus, RepoRef};
+use crate::rex_plugin;
 use crate::storage::{self, JourneyContext};
 use report::ListFilter;
 
@@ -104,6 +105,10 @@ pub fn run(cli: Cli) -> Result<String> {
         Some(Commands::Skills { command }) => match command {
             SkillsCommands::Install { dir } => agent_skills::install(dir.as_deref()),
             SkillsCommands::Remove { dir } => agent_skills::remove(dir.as_deref()),
+        },
+        Some(Commands::Rex { command }) => match command {
+            RexCommands::Install { dir } => rex_plugin::install(dir.as_deref()),
+            RexCommands::Remove { dir } => rex_plugin::remove(dir.as_deref()),
         },
     }
 }
