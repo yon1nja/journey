@@ -22,7 +22,7 @@ The journey folder is `{{journey_path}}`. Read `journey guide` (or `{{journey_pa
 3. Write the brief to `{{journey_path}}/docs/tasks/<name>.md`. The worker knows nothing but this file and the worktree, so include:
    - `# <name>` and a one-line responsibility statement.
    - **Goal**: what this task should achieve.
-   - **Context**: the findings, decisions, constraints, and file locations from the journey that this task needs. Copy them in; don't just point at other docs.
+   - **Context**: the findings, decisions, constraints, and file locations from the journey that this task needs. Copy them in; don't just point at other docs. The worker must start with all the knowledge it needs: it doesn't load the journey's `AGENTS.md` or the atlas entries it imports, so copy in the relevant atlas entries, the user's preferences (for example commit-trailer rules), and known gotchas.
    - **Done when**: concrete acceptance criteria, including which tests or checks must pass.
    - **Out of scope**: what the worker must not do or touch.
    - **PR**: by default the worker opens a draft PR when it finishes. Say whether this task's PR is part of a stack (`gh stack`) and which branch it stacks on. Write "no PR" for spikes or experiments.
