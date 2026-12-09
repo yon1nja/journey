@@ -9,7 +9,7 @@ Journey is durable, file-based memory for engineering work, operated by agents o
 In short:
 
 - Agents are the primary users. The CLI is the interface, and every capability must work non-interactively.
-- Journey is memory, not a workspace. It does not host terminals, sessions, or agents.
+- Journey is memory, not a workspace. It does not host terminals, sessions, or agents. The Rex plugin (`journey rex install`) is an optional integration that runs inside Rex, like the skills installed into Claude Code; Journey itself still hosts nothing.
 - Journey is self-explaining. Agents learn what it is and when to use it from the tool itself.
 - Journey is unopinionated about what goes inside a journey. It does not prescribe document structure, workflow, or where state is kept, and different journeys may be run in completely different ways.
 - Journey provides the container, the links between containers, and the lifecycle. Nothing more.
@@ -91,6 +91,7 @@ Keep this behavior when adding commands that operate on an existing Journey.
 - `src/app/migrate.rs` and `src/legacy/`: `journey migrate`. `src/legacy/` holds byte-exact defaults earlier versions wrote; migration only replaces or removes files that still match one. When a release changes a generated default, add the old one there.
 - `src/guide.md`: the agent guide, embedded in the binary.
 - `src/agent_skills.rs` and `src/skills/`: agent skills embedded in the binary and installed by `journey skills install`. Keep them short; they defer to the guide.
+- `src/rex_plugin.rs` and `src/rex/`: the Journey plugin for Rex (`plugin.lua` and its `prompts/`), embedded in the binary and installed into the Rex config folder by `journey rex install`.
 - `src/storage.rs`: files, indexes, context resolution, symlinks, atomic writes, shared agent guidance.
 - `src/models.rs`: serialized data structures.
 - `src/events.rs`: journal read/write and timestamps.

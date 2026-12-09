@@ -704,6 +704,7 @@ fn guide_is_printed_and_mirrored_to_shared_guidance() {
     assert!(guide.contains("journey atlas use <region>/<entry>"));
     assert!(guide.contains("journey-atlas-harvest"));
     assert!(guide.contains("journey atlas scan record"));
+    assert!(guide.contains("journey rex install"));
 
     let help = journey(&home, &["--help"]);
     assert!(help.contains("journey guide"));
