@@ -125,6 +125,11 @@ pub enum Commands {
         #[command(subcommand)]
         command: SkillsCommands,
     },
+    /// Install or remove the Journey plugin for Rex (orchestrator and worker agents).
+    Rex {
+        #[command(subcommand)]
+        command: RexCommands,
+    },
     /// Create, link, or remove git worktrees for a Journey.
     Worktree {
         #[command(subcommand)]
@@ -146,7 +151,7 @@ pub struct CloseArgs {
 #[derive(Debug, Subcommand)]
 pub enum SkillsCommands {
     /// Install or update the Journey skills (journey-start, journey-side-quest,
-    /// journey-resume) globally for Claude Code.
+    /// journey-resume, journey-atlas-harvest) globally for Claude Code.
     Install {
         /// Skills folder (defaults to $CLAUDE_CONFIG_DIR/skills or ~/.claude/skills).
         #[arg(long)]
@@ -155,6 +160,34 @@ pub enum SkillsCommands {
     /// Remove the Journey skills.
     Remove {
         /// Skills folder (defaults to $CLAUDE_CONFIG_DIR/skills or ~/.claude/skills).
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RexCommands {
+    /// Install or update the Journey plugin for Rex: one Rex session per Journey,
+    /// an orchestrator agent in its first tab, and worker agents in named tabs.
+    ///
+    /// Writes journey/plugin.lua and journey/prompts/*.md into the Rex config
+    /// folder, overwriting files that changed (this is how the plugin is
+    /// upgraded), and adds `require("journey.plugin")` to the config file unless
+    /// it already requires the plugin in any form. Does not run `rex`.
+    Install {
+        /// Rex config folder (defaults to the folder of $REX_CONFIG, else
+        /// $XDG_CONFIG_HOME/rex, else ~/.config/rex). With --dir the config file
+        /// is <dir>/init.lua; without it, $REX_CONFIG when set.
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Remove the Journey plugin for Rex and the require line `install` added.
+    ///
+    /// A require you wrote yourself, such as `require("journey.plugin").setup{...}`,
+    /// is left in place with a warning: remove it, or Rex fails to load the config.
+    Remove {
+        /// Rex config folder (defaults to the folder of $REX_CONFIG, else
+        /// $XDG_CONFIG_HOME/rex, else ~/.config/rex).
         #[arg(long)]
         dir: Option<PathBuf>,
     },
@@ -283,6 +316,35 @@ pub enum AtlasCommands {
         entry: String,
         #[arg(long)]
         journey: Option<String>,
+    },
+    /// List Journeys changed since their last atlas scan, or never scanned.
+    ///
+    /// Covers Journeys of every status. A Journey's last change is the newest
+    /// modification time of any file in its folder, not counting `worktrees/`.
+    /// Rows are tab-separated: id, path, last scanned (or `never`), last
+    /// changed, newest change first. Scans are logged in `atlas-scan.jsonl`.
+    #[command(args_conflicts_with_subcommands = true)]
+    Scan {
+        #[command(subcommand)]
+        command: Option<AtlasScanCommands>,
+        /// Print JSON instead of rows.
+        #[arg(long)]
+        json: bool,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum AtlasScanCommands {
+    /// Record that Journeys were scanned now, so `scan` skips them until they change.
+    ///
+    /// Appends one line per Journey to `atlas-scan.jsonl`. Does not touch the Journeys.
+    Record {
+        /// Journey ids.
+        #[arg(required = true)]
+        journeys: Vec<String>,
+        /// A note kept with each line, such as what the scan found.
+        #[arg(long)]
+        note: Option<String>,
     },
 }
 

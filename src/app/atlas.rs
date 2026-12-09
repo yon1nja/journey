@@ -2,9 +2,13 @@
 //! `<home>/atlas/<region>/<entry>.md`. Journeys import entries with `@` lines
 //! in their `AGENTS.md`.
 
+use std::collections::HashMap;
 use std::path::{Component, PathBuf};
+use std::time::SystemTime;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
+use time::format_description::well_known::Rfc3339;
+use time::OffsetDateTime;
 
 use super::*;
 
@@ -366,6 +370,163 @@ fn imports(home: &Path, journey_id: &str, content: &str) -> Vec<EntryId> {
         }
     }
     found
+}
+
+#[derive(Debug, Serialize, Deserialize)]
+struct ScanRecord {
+    journey: String,
+    scanned_at: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    note: Option<String>,
+}
+
+#[derive(Debug, Serialize)]
+struct PendingJourney {
+    id: String,
+    path: PathBuf,
+    last_scanned: Option<String>,
+    last_changed: String,
+}
+
+/// Latest `scanned_at` per Journey id in the scan log.
+fn last_scans(home: &Path) -> Result<HashMap<String, OffsetDateTime>> {
+    let path = storage::atlas_scan_log(home);
+    let content = match fs::read_to_string(&path) {
+        Ok(content) => content,
+        Err(err) if err.kind() == io::ErrorKind::NotFound => return Ok(HashMap::new()),
+        Err(err) => return Err(err).with_context(|| format!("failed to read {}", path.display())),
+    };
+    let mut scans: HashMap<String, OffsetDateTime> = HashMap::new();
+    for (idx, line) in content.lines().enumerate() {
+        if line.trim().is_empty() {
+            continue;
+        }
+        let record = serde_json::from_str::<ScanRecord>(line)
+            .with_context(|| format!("failed to parse {} line {}", path.display(), idx + 1))?;
+        let at = OffsetDateTime::parse(&record.scanned_at, &Rfc3339)
+            .with_context(|| format!("bad scanned_at in {} line {}", path.display(), idx + 1))?;
+        let latest = scans.entry(record.journey).or_insert(at);
+        if at > *latest {
+            *latest = at;
+        }
+    }
+    Ok(scans)
+}
+
+/// Newest modification time of any file under `dir`, not following
+/// symlinks. `skip` names top-level folders to leave out.
+fn newest_file_time(dir: &Path, skip: &[&str]) -> Result<Option<SystemTime>> {
+    let mut newest = None;
+    let mut stack = vec![dir.to_path_buf()];
+    while let Some(current) = stack.pop() {
+        let entries = fs::read_dir(&current)
+            .with_context(|| format!("failed to read {}", current.display()))?;
+        for entry in entries {
+            let entry = entry?;
+            let file_type = entry.file_type()?;
+            if file_type.is_dir() {
+                let top = current == dir && skip.iter().any(|name| entry.file_name() == *name);
+                if !top {
+                    stack.push(entry.path());
+                }
+            } else if file_type.is_file() {
+                let modified = entry.metadata()?.modified()?;
+                if newest.is_none_or(|newest| modified > newest) {
+                    newest = Some(modified);
+                }
+            }
+        }
+    }
+    Ok(newest)
+}
+
+fn format_time(time: OffsetDateTime) -> Result<String> {
+    Ok(time.format(&Rfc3339)?)
+}
+
+pub(crate) fn scan(home: &Path, json: bool) -> Result<String> {
+    let index = storage::load_index(home)?;
+    let scans = last_scans(home)?;
+    let mut pending = Vec::new();
+    for entry in &index.journeys {
+        let path = storage::journey_dir(home, &entry.id);
+        if !path.is_dir() {
+            continue;
+        }
+        let changed = match newest_file_time(&path, &[storage::WORKTREES_DIR])? {
+            Some(time) => time,
+            None => fs::metadata(&path)?.modified()?,
+        };
+        let changed = OffsetDateTime::from(changed);
+        let scanned = scans.get(&entry.id).copied();
+        if scanned.is_some_and(|scanned| changed <= scanned) {
+            continue;
+        }
+        pending.push((
+            changed,
+            PendingJourney {
+                id: entry.id.clone(),
+                path,
+                last_scanned: scanned.map(format_time).transpose()?,
+                last_changed: format_time(changed)?,
+            },
+        ));
+    }
+    pending.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.id.cmp(&b.1.id)));
+    let pending = pending.into_iter().map(|(_, row)| row).collect::<Vec<_>>();
+
+    if json {
+        return Ok(serde_json::to_string_pretty(&pending)?);
+    }
+    if pending.is_empty() {
+        return Ok("no journeys changed since their last atlas scan".to_string());
+    }
+    let mut out = String::new();
+    for row in pending {
+        out.push_str(&format!(
+            "{}\t{}\t{}\t{}\n",
+            row.id,
+            row.path.display(),
+            row.last_scanned.as_deref().unwrap_or("never"),
+            row.last_changed
+        ));
+    }
+    Ok(out.trim_end().to_string())
+}
+
+pub(crate) fn record_scan(
+    home: &Path,
+    journeys: &[String],
+    note: Option<String>,
+) -> Result<String> {
+    let index = storage::load_index(home)?;
+    let mut ids: Vec<&str> = Vec::new();
+    for id in journeys {
+        let id = id.trim();
+        if !index.journeys.iter().any(|entry| entry.id == id) {
+            bail!("unknown journey `{id}`; run `journey list --all` to see journeys");
+        }
+        if !ids.contains(&id) {
+            ids.push(id);
+        }
+    }
+    let scanned_at = events::now_rfc3339()?;
+    let mut lines = String::new();
+    let mut out = Vec::new();
+    for id in ids {
+        let record = ScanRecord {
+            journey: id.to_string(),
+            scanned_at: scanned_at.clone(),
+            note: note.clone(),
+        };
+        lines.push_str(&serde_json::to_string(&record)?);
+        lines.push('\n');
+        out.push(format!("recorded atlas scan of `{id}` at {scanned_at}"));
+    }
+    let log = storage::atlas_scan_log(home);
+    storage::append_string(&log, &lines)?;
+    out.push(format!("log: {}", log.display()));
+    Ok(out.join("\n"))
 }
 
 /// Resolve `.` and `..` without touching the filesystem.

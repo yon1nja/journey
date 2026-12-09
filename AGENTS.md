@@ -9,7 +9,7 @@ Journey is durable, file-based memory for engineering work, operated by agents o
 In short:
 
 - Agents are the primary users. The CLI is the interface, and every capability must work non-interactively.
-- Journey is memory, not a workspace. It does not host terminals, sessions, or agents.
+- Journey is memory, not a workspace. It does not host terminals, sessions, or agents. The Rex plugin (`journey rex install`) is an optional integration that runs inside Rex, like the skills installed into Claude Code; Journey itself still hosts nothing.
 - Journey is self-explaining. Agents learn what it is and when to use it from the tool itself.
 - Journey is unopinionated about what goes inside a journey. It does not prescribe document structure, workflow, or where state is kept, and different journeys may be run in completely different ways.
 - Journey provides the container, the links between containers, and the lifecycle. Nothing more.
@@ -36,6 +36,7 @@ Default state root is `~/.journey`; tests and agents can set `JOURNEY_HOME`.
 |-- JOURNEY-AGENTS.md
 |-- index.yaml
 |-- worktree-index.yaml
+|-- atlas-scan.jsonl
 |-- atlas/
 |   `-- <region>/
 |       `-- <entry>.md
@@ -58,6 +59,7 @@ Key files:
 - `journal.jsonl`: operational events only (`link_repo`, `unlink_repo`, `status_change`, `close`, `relate`, `unrelate`, `promote`).
 - `JOURNEY-AGENTS.md`: shared agent guidance, owned by Journey.
 - `atlas/<region>/<entry>.md`: knowledge shared across journeys. Only `*.md` files in one level of region folders are entries; dotfiles and dot-folders are ignored. A journey imports an entry with an `@../../atlas/<region>/<entry>.md` line in its `AGENTS.md` (`journey atlas use`).
+- `atlas-scan.jsonl`: append-only log of atlas scans (`journey atlas scan record`): `{journey, scanned_at, note?}` per line. It sits beside `atlas/`, not in it, because the atlas may be shared and the log is about personal journeys. `journey atlas scan` lists journeys whose newest file (outside `worktrees/`) is newer than their latest scan.
 - `AGENTS.md`: per-journey agent instructions; created pointing to the shared guidance.
 - `CLAUDE.md`: reference to `AGENTS.md`.
 - `README.md`: optional Journey overview.
@@ -84,11 +86,12 @@ Keep this behavior when adding commands that operate on an existing Journey.
 - `src/app/mod.rs`: command dispatch and core command behavior.
 - `src/app/worktree.rs`: creating, linking, unlinking and removing worktrees.
 - `src/app/report.rs`: read-only views (`new`, `list`, `status`, `doc list`) as text or JSON.
-- `src/app/atlas.rs`: the atlas (`journey atlas`), and the imports `journey status` reports.
+- `src/app/atlas.rs`: the atlas (`journey atlas`), atlas scans, and the imports `journey status` reports.
 - `src/app/links.rs`: relations between Journeys, promotion, side-quest outcomes.
 - `src/app/migrate.rs` and `src/legacy/`: `journey migrate`. `src/legacy/` holds byte-exact defaults earlier versions wrote; migration only replaces or removes files that still match one. When a release changes a generated default, add the old one there.
 - `src/guide.md`: the agent guide, embedded in the binary.
 - `src/agent_skills.rs` and `src/skills/`: agent skills embedded in the binary and installed by `journey skills install`. Keep them short; they defer to the guide.
+- `src/rex_plugin.rs` and `src/rex/`: the Journey plugin for Rex (`plugin.lua` and its `prompts/`), embedded in the binary and installed into the Rex config folder by `journey rex install`.
 - `src/storage.rs`: files, indexes, context resolution, symlinks, atomic writes, shared agent guidance.
 - `src/models.rs`: serialized data structures.
 - `src/events.rs`: journal read/write and timestamps.

@@ -702,6 +702,9 @@ fn guide_is_printed_and_mirrored_to_shared_guidance() {
     assert!(guide.contains("journey close <id> --outcome"));
     assert!(guide.contains("## Atlas"));
     assert!(guide.contains("journey atlas use <region>/<entry>"));
+    assert!(guide.contains("journey-atlas-harvest"));
+    assert!(guide.contains("journey atlas scan record"));
+    assert!(guide.contains("journey rex install"));
 
     let help = journey(&home, &["--help"]);
     assert!(help.contains("journey guide"));
@@ -940,14 +943,17 @@ fn skills_install_update_and_remove() {
     let dir_arg = dir.to_str().unwrap();
 
     let installed = journey(&home, &["skills", "install", "--dir", dir_arg]);
-    assert_eq!(installed.matches("installed: ").count(), 3);
+    assert_eq!(installed.matches("installed: ").count(), 4);
+    let harvest = fs::read_to_string(dir.join("journey-atlas-harvest/SKILL.md")).unwrap();
+    assert!(harvest.starts_with("---\nname: journey-atlas-harvest\n"));
+    assert!(harvest.contains("journey atlas scan record"));
     let start = dir.join("journey-start/SKILL.md");
     assert!(fs::read_to_string(&start)
         .unwrap()
         .starts_with("---\nname: journey-start\n"));
 
     let again = journey(&home, &["skills", "install", "--dir", dir_arg]);
-    assert_eq!(again.matches("up to date: ").count(), 3);
+    assert_eq!(again.matches("up to date: ").count(), 4);
 
     fs::write(&start, "---\nname: journey-start\nold\n").unwrap();
     let updated = journey(&home, &["skills", "install", "--dir", dir_arg]);
@@ -963,8 +969,173 @@ fn skills_install_update_and_remove() {
     assert!(removed.contains("skipped (not a Journey skill)"));
     assert!(!dir.join("journey-start").exists());
     assert!(!dir.join("journey-side-quest").exists());
+    assert!(!dir.join("journey-atlas-harvest").exists());
     assert!(dir.join("journey-resume").exists());
     assert!(dir.join("other-skill").exists());
+}
+
+fn journey_env(home: &Path, env: &[(&str, &Path)], args: &[&str]) -> String {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_journey"));
+    command
+        .env("JOURNEY_HOME", home)
+        .env_remove("REX_CONFIG")
+        .env_remove("XDG_CONFIG_HOME")
+        .args(args);
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    let output = command.output().expect("failed to run journey");
+    assert!(
+        output.status.success(),
+        "journey {:?} failed\nstderr:\n{}",
+        args,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("stdout was not UTF-8")
+}
+
+const REX_REQUIRE_BLOCK: &str = "-- Journey: orchestrator and worker agents (installed by `journey rex install`)\nrequire(\"journey.plugin\")\n";
+
+#[test]
+fn rex_install_fresh_again_updated_and_remove() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    let dir = temp.path().join("rex");
+    let dir_arg = dir.to_str().unwrap();
+
+    let installed = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert_eq!(installed.matches("installed: ").count(), 4, "{installed}");
+    assert!(installed.trim_end().ends_with("restart the Rex server."));
+    let plugin = dir.join("journey/plugin.lua");
+    assert_eq!(
+        fs::read_to_string(&plugin).unwrap(),
+        include_str!("../src/rex/plugin.lua")
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("journey/prompts/orchestrator.md")).unwrap(),
+        include_str!("../src/rex/prompts/orchestrator.md")
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("journey/prompts/worker.md")).unwrap(),
+        include_str!("../src/rex/prompts/worker.md")
+    );
+    let init = dir.join("init.lua");
+    assert_eq!(fs::read_to_string(&init).unwrap(), REX_REQUIRE_BLOCK);
+
+    let again = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert_eq!(again.matches("up to date: ").count(), 4, "{again}");
+    assert_eq!(fs::read_to_string(&init).unwrap(), REX_REQUIRE_BLOCK);
+
+    fs::write(&plugin, "-- edited\n").unwrap();
+    let updated = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert!(updated.contains(&format!("updated: {}", plugin.display())));
+    assert_eq!(updated.matches("up to date: ").count(), 3, "{updated}");
+    assert_eq!(
+        fs::read_to_string(&plugin).unwrap(),
+        include_str!("../src/rex/plugin.lua")
+    );
+
+    let removed = journey(&home, &["rex", "remove", "--dir", dir_arg]);
+    assert_eq!(removed.matches("removed: ").count(), 4, "{removed}");
+    assert!(!removed.contains("warning"));
+    assert!(!dir.join("journey").exists());
+    assert!(!init.exists());
+    assert!(dir.exists());
+
+    let nothing = journey(&home, &["rex", "remove", "--dir", dir_arg]);
+    assert!(nothing.starts_with("no Journey Rex plugin installed"));
+}
+
+#[test]
+fn rex_install_appends_to_existing_config_and_remove_restores_it() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    let dir = temp.path().join("rex");
+    let dir_arg = dir.to_str().unwrap();
+    let init = dir.join("init.lua");
+    let original =
+        "rex.bind(\"alt+p\", \"client.palette.toggle\")\n-- require(\"journey.plugin\")\n";
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(&init, original).unwrap();
+    fs::create_dir_all(dir.join("journey/prompts")).unwrap();
+    fs::write(dir.join("journey/prompts/mine.md"), "mine\n").unwrap();
+
+    let installed = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert!(installed.contains("added require"));
+    assert_eq!(
+        fs::read_to_string(&init).unwrap(),
+        format!("{original}\n{REX_REQUIRE_BLOCK}")
+    );
+
+    let removed = journey(&home, &["rex", "remove", "--dir", dir_arg]);
+    assert!(!removed.contains("warning"));
+    assert_eq!(fs::read_to_string(&init).unwrap(), original);
+    assert!(!dir.join("journey/plugin.lua").exists());
+    assert!(dir.join("journey/prompts/mine.md").exists());
+}
+
+#[test]
+fn rex_install_leaves_a_user_require_alone_and_remove_warns() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    let dir = temp.path().join("rex");
+    let dir_arg = dir.to_str().unwrap();
+    let init = dir.join("init.lua");
+    let original = "-- Journey\nrequire(\"journey.plugin\").setup{\n  harnesses = { claude = { command = { \"claude\", \"--model\", \"opus\" } } },\n}\n";
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(&init, original).unwrap();
+
+    let installed = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert!(installed.contains("already requires journey.plugin"));
+    assert_eq!(fs::read_to_string(&init).unwrap(), original);
+    let again = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert_eq!(again.matches("up to date: ").count(), 4, "{again}");
+    assert_eq!(fs::read_to_string(&init).unwrap(), original);
+
+    let removed = journey(&home, &["rex", "remove", "--dir", dir_arg]);
+    assert!(removed.contains(&format!("warning: {}", init.display())));
+    assert_eq!(removed.matches("removed: ").count(), 3, "{removed}");
+    assert_eq!(fs::read_to_string(&init).unwrap(), original);
+    assert!(!dir.join("journey").exists());
+}
+
+#[test]
+fn rex_install_resolves_rex_config_and_xdg_config_home() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+
+    let xdg = temp.path().join("xdg");
+    let out = journey_env(&home, &[("XDG_CONFIG_HOME", &xdg)], &["rex", "install"]);
+    assert!(out.contains(&xdg.join("rex/journey/plugin.lua").display().to_string()));
+    assert!(xdg.join("rex/journey/plugin.lua").exists());
+    assert_eq!(
+        fs::read_to_string(xdg.join("rex/init.lua")).unwrap(),
+        REX_REQUIRE_BLOCK
+    );
+    journey_env(&home, &[("XDG_CONFIG_HOME", &xdg)], &["rex", "remove"]);
+    assert!(!xdg.join("rex/journey").exists());
+    assert!(!xdg.join("rex/init.lua").exists());
+
+    // $REX_CONFIG wins over $XDG_CONFIG_HOME and names the config file itself.
+    let config = temp.path().join("custom/my-rex.lua");
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    fs::write(
+        &config,
+        "rex.bind(\"cmd+9\", \"client.tab.goto\", { index = 9 })\n",
+    )
+    .unwrap();
+    let env = [("REX_CONFIG", config.as_path()), ("XDG_CONFIG_HOME", &xdg)];
+    journey_env(&home, &env, &["rex", "install"]);
+    assert!(temp.path().join("custom/journey/plugin.lua").exists());
+    assert!(temp
+        .path()
+        .join("custom/journey/prompts/worker.md")
+        .exists());
+    assert!(fs::read_to_string(&config)
+        .unwrap()
+        .ends_with(REX_REQUIRE_BLOCK));
+    assert!(!temp.path().join("custom/init.lua").exists());
+    assert!(!xdg.join("rex/journey").exists());
 }
 
 #[test]
@@ -1201,4 +1372,146 @@ fn atlas_use_imports_into_agents_md_and_status_shows_it() {
         serde_json::from_str(&journey(&home, &["status", "atlas-user", "--json"])).unwrap();
     assert_eq!(json["atlas"], serde_json::json!(["infra/k8s", "tools/rtk"]));
     assert_eq!(json["atlas_missing"], serde_json::json!(["tools/rtk"]));
+}
+
+fn pending_scan(home: &Path) -> Vec<serde_json::Value> {
+    let json: serde_json::Value =
+        serde_json::from_str(&journey(home, &["atlas", "scan", "--json"])).unwrap();
+    json.as_array().unwrap().clone()
+}
+
+fn pending_ids(home: &Path) -> Vec<String> {
+    pending_scan(home)
+        .iter()
+        .map(|row| row["id"].as_str().unwrap().to_string())
+        .collect()
+}
+
+/// Set a file's modification time to `offset_secs` from now.
+fn set_mtime(path: &Path, offset_secs: i64) {
+    let now = std::time::SystemTime::now();
+    let delta = std::time::Duration::from_secs(offset_secs.unsigned_abs());
+    let time = if offset_secs >= 0 {
+        now + delta
+    } else {
+        now - delta
+    };
+    fs::OpenOptions::new()
+        .write(true)
+        .open(path)
+        .unwrap()
+        .set_modified(time)
+        .unwrap();
+}
+
+#[test]
+fn atlas_scan_lists_journeys_changed_since_their_last_scan() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    journey(&home, &["new", "First"]);
+    journey(&home, &["new", "Second"]);
+    let first = home.join("journeys/first");
+
+    // Never scanned: both pending, newest change first.
+    set_mtime(&first.join("journey.yaml"), 60);
+    let rows = pending_scan(&home);
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["id"], "first");
+    assert_eq!(rows[0]["path"], first.display().to_string());
+    assert_eq!(rows[0]["last_scanned"], serde_json::Value::Null);
+    assert!(rows[0]["last_changed"].as_str().unwrap().contains('T'));
+    let text = journey(&home, &["atlas", "scan"]);
+    assert!(text.starts_with(&format!("first\t{}\tnever\t", first.display())));
+
+    // Recording makes a journey not pending, and leaves the journey alone.
+    set_mtime(&first.join("journey.yaml"), -60);
+    let index_before = fs::read_to_string(home.join("index.yaml")).unwrap();
+    let journal_before = fs::read_to_string(first.join("journal.jsonl")).unwrap_or_default();
+    let out = journey(
+        &home,
+        &[
+            "atlas",
+            "scan",
+            "record",
+            "first",
+            "--note",
+            "2 proposed, 1 applied",
+        ],
+    );
+    assert!(out.contains("recorded atlas scan of `first`"));
+    assert_eq!(pending_ids(&home), vec!["second"]);
+    assert_eq!(
+        fs::read_to_string(home.join("index.yaml")).unwrap(),
+        index_before
+    );
+    assert_eq!(
+        fs::read_to_string(first.join("journal.jsonl")).unwrap_or_default(),
+        journal_before
+    );
+    assert!(!home.join("atlas").exists());
+
+    // Changes under worktrees/ don't count.
+    let worktrees = first.join("worktrees");
+    fs::create_dir_all(worktrees.join("repo")).unwrap();
+    fs::write(worktrees.join("repo/file.rs"), "code\n").unwrap();
+    set_mtime(&worktrees.join("repo/file.rs"), 60);
+    assert_eq!(pending_ids(&home), vec!["second"]);
+
+    // A file changed after the scan, in docs/, makes it pending again.
+    fs::create_dir_all(first.join("docs/notes")).unwrap();
+    let doc = first.join("docs/notes/plan.md");
+    fs::write(&doc, "plan\n").unwrap();
+    set_mtime(&doc, 60);
+    let rows = pending_scan(&home);
+    assert_eq!(rows[0]["id"], "first");
+    assert!(rows[0]["last_scanned"].is_string());
+    assert_eq!(rows.len(), 2);
+
+    // Recording several at once, then nothing is pending.
+    set_mtime(&doc, -30);
+    journey(&home, &["atlas", "scan", "record", "first", "second"]);
+    assert!(pending_ids(&home).is_empty());
+    assert!(journey(&home, &["atlas", "scan"]).contains("no journeys changed"));
+
+    // The log holds one JSON line per recorded journey, keeping the note.
+    let log = fs::read_to_string(home.join("atlas-scan.jsonl")).unwrap();
+    let lines = log
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        .collect::<Vec<_>>();
+    assert_eq!(lines.len(), 3);
+    assert_eq!(lines[0]["journey"], "first");
+    assert_eq!(lines[0]["note"], "2 proposed, 1 applied");
+    assert!(lines[0]["scanned_at"].is_string());
+    assert_eq!(lines[1]["journey"], "first");
+    assert_eq!(lines[2]["journey"], "second");
+    assert!(lines[1].get("note").is_none());
+}
+
+#[test]
+fn atlas_scan_includes_closed_journeys() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    journey(&home, &["new", "Finished"]);
+    journey(&home, &["new", "Shelved"]);
+    journey(&home, &["new", "Ongoing"]);
+    journey(&home, &["close", "finished", "--outcome", "shipped"]);
+    journey(&home, &["archive", "shelved"]);
+
+    let mut ids = pending_ids(&home);
+    ids.sort();
+    assert_eq!(ids, vec!["finished", "ongoing", "shelved"]);
+}
+
+#[test]
+fn atlas_scan_record_rejects_unknown_journeys() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    journey(&home, &["new", "Known"]);
+
+    let err = journey_fails(&home, &["atlas", "scan", "record", "known", "nope"]);
+    assert!(err.contains("unknown journey `nope`"));
+    // Nothing is recorded when any id is unknown.
+    assert!(!home.join("atlas-scan.jsonl").exists());
+    journey_fails(&home, &["atlas", "scan", "record"]);
 }
