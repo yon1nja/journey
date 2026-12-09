@@ -125,6 +125,11 @@ pub enum Commands {
         #[command(subcommand)]
         command: SkillsCommands,
     },
+    /// Install or remove the Journey plugin for Rex (orchestrator and worker agents).
+    Rex {
+        #[command(subcommand)]
+        command: RexCommands,
+    },
     /// Create, link, or remove git worktrees for a Journey.
     Worktree {
         #[command(subcommand)]
@@ -155,6 +160,34 @@ pub enum SkillsCommands {
     /// Remove the Journey skills.
     Remove {
         /// Skills folder (defaults to $CLAUDE_CONFIG_DIR/skills or ~/.claude/skills).
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+}
+
+#[derive(Debug, Subcommand)]
+pub enum RexCommands {
+    /// Install or update the Journey plugin for Rex: one Rex session per Journey,
+    /// an orchestrator agent in its first tab, and worker agents in named tabs.
+    ///
+    /// Writes journey/plugin.lua and journey/prompts/*.md into the Rex config
+    /// folder, overwriting files that changed (this is how the plugin is
+    /// upgraded), and adds `require("journey.plugin")` to the config file unless
+    /// it already requires the plugin in any form. Does not run `rex`.
+    Install {
+        /// Rex config folder (defaults to the folder of $REX_CONFIG, else
+        /// $XDG_CONFIG_HOME/rex, else ~/.config/rex). With --dir the config file
+        /// is <dir>/init.lua; without it, $REX_CONFIG when set.
+        #[arg(long)]
+        dir: Option<PathBuf>,
+    },
+    /// Remove the Journey plugin for Rex and the require line `install` added.
+    ///
+    /// A require you wrote yourself, such as `require("journey.plugin").setup{...}`,
+    /// is left in place with a warning: remove it, or Rex fails to load the config.
+    Remove {
+        /// Rex config folder (defaults to the folder of $REX_CONFIG, else
+        /// $XDG_CONFIG_HOME/rex, else ~/.config/rex).
         #[arg(long)]
         dir: Option<PathBuf>,
     },

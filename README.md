@@ -228,6 +228,31 @@ journey skills remove [--dir <path>]
 
 Installs, updates, or removes the Journey agent skills. The default folder is `$CLAUDE_CONFIG_DIR/skills`, or `~/.claude/skills`.
 
+### `journey rex`
+
+```sh
+journey rex install [--dir <path>]
+journey rex remove [--dir <path>]
+```
+
+Installs, updates, or removes the Journey plugin for Rex. It is optional: it runs inside Rex, and Journey itself hosts nothing. The plugin gives each journey its own Rex session, with an orchestrator agent in the first tab and worker agents in named tabs that report back to it. It adds three actions:
+
+- `journey_open`, **Journey: Open Session…** in the palette: pick or create a journey, pick a harness (Claude Code or Codex), and open or create its session.
+- `journey_worker`, **Journey: Start Worker…**: the orchestrator starts a worker with `rex do journey_worker journey=<id> name=<name> worktree=<path>`.
+- `journey_report`, **Journey: Report to Orchestrator**: a worker reports back with `rex do journey_report ...`.
+
+`install` writes `journey/plugin.lua` and `journey/prompts/*.md` into the Rex config folder and adds `require("journey.plugin")` to the Rex config file, unless it already requires the plugin in some form. The folder is `--dir`, else the folder of `$REX_CONFIG`, else `$XDG_CONFIG_HOME/rex`, else `~/.config/rex`; the config file is `<dir>/init.lua`, or `$REX_CONFIG` itself when that is set and `--dir` isn't. Run `install` again after upgrading Journey: it overwrites plugin files that changed. Then run `rex config reload`, or restart the Rex server.
+
+To change the plugin's settings, replace the require line with a `setup` call:
+
+```lua
+require("journey.plugin").setup{
+  harnesses = { claude = { command = { "claude", "--model", "opus" } } },
+}
+```
+
+`remove` deletes the plugin files and the two lines `install` added. It leaves a require you wrote yourself, such as the `setup` call above, and warns you: remove it too, or Rex fails to load the config.
+
 ### `journey new`
 
 ```sh

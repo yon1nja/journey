@@ -704,6 +704,7 @@ fn guide_is_printed_and_mirrored_to_shared_guidance() {
     assert!(guide.contains("journey atlas use <region>/<entry>"));
     assert!(guide.contains("journey-atlas-harvest"));
     assert!(guide.contains("journey atlas scan record"));
+    assert!(guide.contains("journey rex install"));
 
     let help = journey(&home, &["--help"]);
     assert!(help.contains("journey guide"));
@@ -971,6 +972,170 @@ fn skills_install_update_and_remove() {
     assert!(!dir.join("journey-atlas-harvest").exists());
     assert!(dir.join("journey-resume").exists());
     assert!(dir.join("other-skill").exists());
+}
+
+fn journey_env(home: &Path, env: &[(&str, &Path)], args: &[&str]) -> String {
+    let mut command = Command::new(env!("CARGO_BIN_EXE_journey"));
+    command
+        .env("JOURNEY_HOME", home)
+        .env_remove("REX_CONFIG")
+        .env_remove("XDG_CONFIG_HOME")
+        .args(args);
+    for (key, value) in env {
+        command.env(key, value);
+    }
+    let output = command.output().expect("failed to run journey");
+    assert!(
+        output.status.success(),
+        "journey {:?} failed\nstderr:\n{}",
+        args,
+        String::from_utf8_lossy(&output.stderr)
+    );
+    String::from_utf8(output.stdout).expect("stdout was not UTF-8")
+}
+
+const REX_REQUIRE_BLOCK: &str = "-- Journey: orchestrator and worker agents (installed by `journey rex install`)\nrequire(\"journey.plugin\")\n";
+
+#[test]
+fn rex_install_fresh_again_updated_and_remove() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    let dir = temp.path().join("rex");
+    let dir_arg = dir.to_str().unwrap();
+
+    let installed = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert_eq!(installed.matches("installed: ").count(), 4, "{installed}");
+    assert!(installed.trim_end().ends_with("restart the Rex server."));
+    let plugin = dir.join("journey/plugin.lua");
+    assert_eq!(
+        fs::read_to_string(&plugin).unwrap(),
+        include_str!("../src/rex/plugin.lua")
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("journey/prompts/orchestrator.md")).unwrap(),
+        include_str!("../src/rex/prompts/orchestrator.md")
+    );
+    assert_eq!(
+        fs::read_to_string(dir.join("journey/prompts/worker.md")).unwrap(),
+        include_str!("../src/rex/prompts/worker.md")
+    );
+    let init = dir.join("init.lua");
+    assert_eq!(fs::read_to_string(&init).unwrap(), REX_REQUIRE_BLOCK);
+
+    let again = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert_eq!(again.matches("up to date: ").count(), 4, "{again}");
+    assert_eq!(fs::read_to_string(&init).unwrap(), REX_REQUIRE_BLOCK);
+
+    fs::write(&plugin, "-- edited\n").unwrap();
+    let updated = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert!(updated.contains(&format!("updated: {}", plugin.display())));
+    assert_eq!(updated.matches("up to date: ").count(), 3, "{updated}");
+    assert_eq!(
+        fs::read_to_string(&plugin).unwrap(),
+        include_str!("../src/rex/plugin.lua")
+    );
+
+    let removed = journey(&home, &["rex", "remove", "--dir", dir_arg]);
+    assert_eq!(removed.matches("removed: ").count(), 4, "{removed}");
+    assert!(!removed.contains("warning"));
+    assert!(!dir.join("journey").exists());
+    assert!(!init.exists());
+    assert!(dir.exists());
+
+    let nothing = journey(&home, &["rex", "remove", "--dir", dir_arg]);
+    assert!(nothing.starts_with("no Journey Rex plugin installed"));
+}
+
+#[test]
+fn rex_install_appends_to_existing_config_and_remove_restores_it() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    let dir = temp.path().join("rex");
+    let dir_arg = dir.to_str().unwrap();
+    let init = dir.join("init.lua");
+    let original =
+        "rex.bind(\"alt+p\", \"client.palette.toggle\")\n-- require(\"journey.plugin\")\n";
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(&init, original).unwrap();
+    fs::create_dir_all(dir.join("journey/prompts")).unwrap();
+    fs::write(dir.join("journey/prompts/mine.md"), "mine\n").unwrap();
+
+    let installed = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert!(installed.contains("added require"));
+    assert_eq!(
+        fs::read_to_string(&init).unwrap(),
+        format!("{original}\n{REX_REQUIRE_BLOCK}")
+    );
+
+    let removed = journey(&home, &["rex", "remove", "--dir", dir_arg]);
+    assert!(!removed.contains("warning"));
+    assert_eq!(fs::read_to_string(&init).unwrap(), original);
+    assert!(!dir.join("journey/plugin.lua").exists());
+    assert!(dir.join("journey/prompts/mine.md").exists());
+}
+
+#[test]
+fn rex_install_leaves_a_user_require_alone_and_remove_warns() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    let dir = temp.path().join("rex");
+    let dir_arg = dir.to_str().unwrap();
+    let init = dir.join("init.lua");
+    let original = "-- Journey\nrequire(\"journey.plugin\").setup{\n  harnesses = { claude = { command = { \"claude\", \"--model\", \"opus\" } } },\n}\n";
+    fs::create_dir_all(&dir).unwrap();
+    fs::write(&init, original).unwrap();
+
+    let installed = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert!(installed.contains("already requires journey.plugin"));
+    assert_eq!(fs::read_to_string(&init).unwrap(), original);
+    let again = journey(&home, &["rex", "install", "--dir", dir_arg]);
+    assert_eq!(again.matches("up to date: ").count(), 4, "{again}");
+    assert_eq!(fs::read_to_string(&init).unwrap(), original);
+
+    let removed = journey(&home, &["rex", "remove", "--dir", dir_arg]);
+    assert!(removed.contains(&format!("warning: {}", init.display())));
+    assert_eq!(removed.matches("removed: ").count(), 3, "{removed}");
+    assert_eq!(fs::read_to_string(&init).unwrap(), original);
+    assert!(!dir.join("journey").exists());
+}
+
+#[test]
+fn rex_install_resolves_rex_config_and_xdg_config_home() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+
+    let xdg = temp.path().join("xdg");
+    let out = journey_env(&home, &[("XDG_CONFIG_HOME", &xdg)], &["rex", "install"]);
+    assert!(out.contains(&xdg.join("rex/journey/plugin.lua").display().to_string()));
+    assert!(xdg.join("rex/journey/plugin.lua").exists());
+    assert_eq!(
+        fs::read_to_string(xdg.join("rex/init.lua")).unwrap(),
+        REX_REQUIRE_BLOCK
+    );
+    journey_env(&home, &[("XDG_CONFIG_HOME", &xdg)], &["rex", "remove"]);
+    assert!(!xdg.join("rex/journey").exists());
+    assert!(!xdg.join("rex/init.lua").exists());
+
+    // $REX_CONFIG wins over $XDG_CONFIG_HOME and names the config file itself.
+    let config = temp.path().join("custom/my-rex.lua");
+    fs::create_dir_all(config.parent().unwrap()).unwrap();
+    fs::write(
+        &config,
+        "rex.bind(\"cmd+9\", \"client.tab.goto\", { index = 9 })\n",
+    )
+    .unwrap();
+    let env = [("REX_CONFIG", config.as_path()), ("XDG_CONFIG_HOME", &xdg)];
+    journey_env(&home, &env, &["rex", "install"]);
+    assert!(temp.path().join("custom/journey/plugin.lua").exists());
+    assert!(temp
+        .path()
+        .join("custom/journey/prompts/worker.md")
+        .exists());
+    assert!(fs::read_to_string(&config)
+        .unwrap()
+        .ends_with(REX_REQUIRE_BLOCK));
+    assert!(!temp.path().join("custom/init.lua").exists());
+    assert!(!xdg.join("rex/journey").exists());
 }
 
 #[test]
