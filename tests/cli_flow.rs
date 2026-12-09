@@ -727,6 +727,18 @@ fn guide_is_printed_and_mirrored_to_shared_guidance() {
 }
 
 #[test]
+fn version_flag_prints_the_package_version() {
+    let temp = TempDir::new().unwrap();
+    let home = temp.path().join("journey-home");
+    let expected = format!("journey {}", env!("CARGO_PKG_VERSION"));
+
+    for flag in ["--version", "-V"] {
+        let output = journey(&home, &[flag]);
+        assert_eq!(output.trim_end(), expected, "journey {flag}");
+    }
+}
+
+#[test]
 fn json_output_gives_agents_ids_and_paths() {
     let temp = TempDir::new().unwrap();
     let home = temp.path().join("journey-home");

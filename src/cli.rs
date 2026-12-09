@@ -5,7 +5,7 @@ use clap::{Args, Parser, Subcommand};
 use crate::models::JourneyStatus;
 
 #[derive(Debug, Parser)]
-#[command(name = "journey")]
+#[command(name = "journey", version)]
 #[command(about = "Durable memory for engineering work, operated by agents")]
 #[command(after_help = "Agents: run `journey guide` to learn what Journey is and how to use it.")]
 pub struct Cli {
